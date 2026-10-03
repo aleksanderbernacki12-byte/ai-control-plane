@@ -72,9 +72,12 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await removeTestData(admin);
-  await admin.end();
-  await database.destroy();
+  try {
+    await removeTestData(admin);
+  } finally {
+    await admin.end();
+    await database.destroy();
+  }
 });
 
 describe('row-level security as api_app', () => {
@@ -168,13 +171,62 @@ describe('row-level security as api_app', () => {
     expect(rows).toEqual([{ id: apiKeyOfB, tenant_id: tenantB }]);
   });
 
-  it('forgets the tenant once the transaction ends', async () => {
-    await tenantDatabase.withTenant(tenantA, (transaction) =>
-      transaction.selectFrom('tenants').select('id').execute(),
+  it('cannot add, change or remove memberships of another tenant', async () => {
+    await expect(
+      tenantDatabase.withTenant(tenantA, (transaction) =>
+        transaction
+          .insertInto('memberships')
+          .values({ tenant_id: tenantB, user_id: userOfA, role: 'owner' })
+          .execute(),
+      ),
+    ).rejects.toThrow(/row-level security/);
+    const outcome = await tenantDatabase.withTenant(
+      tenantB,
+      async (transaction) => ({
+        updated: await transaction
+          .updateTable('memberships')
+          .set({ role: 'viewer' })
+          .where('tenant_id', '=', tenantA)
+          .executeTakeFirst(),
+        deleted: await transaction
+          .deleteFrom('memberships')
+          .where('tenant_id', '=', tenantA)
+          .executeTakeFirst(),
+      }),
     );
-    const { rows } = await sql<{ count: string }>`
-      select count(*) from tenants
-    `.execute(database);
-    expect(rows[0]?.count).toBe('0');
+    expect(outcome.updated.numUpdatedRows).toBe(0n);
+    expect(outcome.deleted.numDeletedRows).toBe(0n);
+  });
+
+  it('cannot create a user without a tenant context', async () => {
+    await expect(
+      database
+        .insertInto('users')
+        .values({ email: `none-${randomUUID()}@${TEST_EMAIL_DOMAIN}` })
+        .execute(),
+    ).rejects.toThrow(/row-level security/);
+  });
+
+  it('forgets the tenant after commit and after rollback on the same connection', async () => {
+    await database.connection().execute(async (connection) => {
+      const pinned = new TenantDatabase(connection);
+      await pinned.withTenant(tenantA, (transaction) =>
+        transaction.selectFrom('tenants').select('id').execute(),
+      );
+      const afterCommit = await sql<{ count: string }>`
+        select count(*) from tenants
+      `.execute(connection);
+      expect(afterCommit.rows[0]?.count).toBe('0');
+
+      await expect(
+        pinned.withTenant(tenantA, async () => {
+          throw new Error('boom');
+        }),
+      ).rejects.toThrow('boom');
+      const afterRollback = await sql<{ count: string }>`
+        select count(*) from tenants
+      `.execute(connection);
+      expect(afterRollback.rows[0]?.count).toBe('0');
+    });
   });
 });
