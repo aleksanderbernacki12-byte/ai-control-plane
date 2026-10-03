@@ -49,6 +49,7 @@ services:
     environment:
       AI_SERVICE_DATABASE_URL: postgres://ai_app:${AI_DB_PASSWORD}@postgres:5432/control_plane
       AI_SERVICE_INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?set INTERNAL_SERVICE_TOKEN in .env}
+      AI_SERVICE_ENABLE_MOCK_PROVIDER: "true"
     depends_on:
       migrate:
         condition: service_completed_successfully

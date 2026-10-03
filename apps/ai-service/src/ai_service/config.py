@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import Field, SecretStr
+from pydantic import Field, HttpUrl, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -9,6 +9,9 @@ class Settings(BaseSettings):
 
     database_url: SecretStr
     internal_service_token: SecretStr = Field(min_length=32)
+    openai_base_url: HttpUrl = HttpUrl("https://api.openai.com/v1")
+    provider_timeout_seconds: float = Field(default=30, gt=0, le=600)
+    enable_mock_provider: bool = False
 
 
 @lru_cache

@@ -5,7 +5,8 @@ from fastapi import Depends
 
 from ai_service.config import Settings, get_settings
 
-PING_TIMEOUT_SECONDS = 2
+# Applies to each step (connect, query, close) separately, so one ping can take up to three times this long.
+STEP_TIMEOUT_SECONDS = 2
 
 
 class DatabaseProbe(Protocol):
@@ -18,11 +19,11 @@ class PostgresProbe:
 
     async def ping(self) -> bool:
         try:
-            connection = await asyncpg.connect(self._database_url, timeout=PING_TIMEOUT_SECONDS)
+            connection = await asyncpg.connect(self._database_url, timeout=STEP_TIMEOUT_SECONDS)
             try:
-                return bool(await connection.fetchval("select 1", timeout=PING_TIMEOUT_SECONDS) == 1)
+                return bool(await connection.fetchval("select 1", timeout=STEP_TIMEOUT_SECONDS) == 1)
             finally:
-                await connection.close(timeout=PING_TIMEOUT_SECONDS)
+                await connection.close(timeout=STEP_TIMEOUT_SECONDS)
         except OSError, TimeoutError, asyncpg.PostgresError:
             return False
 
