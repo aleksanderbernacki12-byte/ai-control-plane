@@ -12,6 +12,8 @@ export type AppConfig = z.infer<typeof configSchema>;
 
 export const APP_CONFIG = Symbol('APP_CONFIG');
 
-export function loadConfig(environment: Record<string, string | undefined>): AppConfig {
+export function loadConfig(
+  environment: Record<string, string | undefined>,
+): AppConfig {
   return configSchema.parse(environment);
 }

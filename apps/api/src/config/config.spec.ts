@@ -17,9 +17,9 @@ describe('loadConfig', () => {
   });
 
   it('rejects a short internal service token', () => {
-    expect(() => loadConfig({ ...valid, INTERNAL_SERVICE_TOKEN: 'short' })).toThrow(
-      /INTERNAL_SERVICE_TOKEN/,
-    );
+    expect(() =>
+      loadConfig({ ...valid, INTERNAL_SERVICE_TOKEN: 'short' }),
+    ).toThrow(/INTERNAL_SERVICE_TOKEN/);
   });
 
   it('rejects a missing database url', () => {
@@ -28,9 +28,12 @@ describe('loadConfig', () => {
   });
 
   it('rejects a database url with the wrong protocol', () => {
-    expect(() => loadConfig({ ...valid, DATABASE_URL: 'http://postgres:5432/control_plane' })).toThrow(
-      /DATABASE_URL/,
-    );
+    expect(() =>
+      loadConfig({
+        ...valid,
+        DATABASE_URL: 'http://postgres:5432/control_plane',
+      }),
+    ).toThrow(/DATABASE_URL/);
   });
 
   it('rejects a port above 65535', () => {

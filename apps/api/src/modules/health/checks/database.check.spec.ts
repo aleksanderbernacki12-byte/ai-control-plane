@@ -11,7 +11,9 @@ const closedPortConfig = {
 describe('DatabaseCheck', () => {
   it('fails within 2500 ms when the database is unreachable', async () => {
     const pool = createDatabasePool(closedPortConfig);
-    const database = new Kysely<Database>({ dialect: new PostgresDialect({ pool }) });
+    const database = new Kysely<Database>({
+      dialect: new PostgresDialect({ pool }),
+    });
     const startedAt = performance.now();
     const outcome = await new DatabaseCheck(database).isUp().catch(() => false);
     const elapsedMs = performance.now() - startedAt;
@@ -22,7 +24,9 @@ describe('DatabaseCheck', () => {
 
   it('survives an error on an idle pooled client', async () => {
     const pool = createDatabasePool(closedPortConfig);
-    expect(() => pool.emit('error', new Error('terminating connection'))).not.toThrow();
+    expect(() =>
+      pool.emit('error', new Error('terminating connection')),
+    ).not.toThrow();
     await pool.end();
   });
 });

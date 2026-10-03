@@ -20,7 +20,9 @@ const configFor = (aiServiceUrl: string): AppConfig => ({
 beforeAll(async () => {
   server = createServer((request, response) => {
     receivedAuthorization = request.headers.authorization;
-    response.writeHead(request.url === '/internal/health' ? answerStatus : 404).end('{}');
+    response
+      .writeHead(request.url === '/internal/health' ? answerStatus : 404)
+      .end('{}');
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -33,12 +35,16 @@ afterAll(async () => {
 describe('AiPlaneCheck', () => {
   it('sends the service token and is up when the AI plane answers 200', async () => {
     answerStatus = 200;
-    await expect(new AiPlaneCheck(configFor(baseUrl)).isUp()).resolves.toBe(true);
+    await expect(new AiPlaneCheck(configFor(baseUrl)).isUp()).resolves.toBe(
+      true,
+    );
     expect(receivedAuthorization).toBe(`Bearer ${TOKEN}`);
   });
 
   it('is down when the AI plane answers 503', async () => {
     answerStatus = 503;
-    await expect(new AiPlaneCheck(configFor(baseUrl)).isUp()).resolves.toBe(false);
+    await expect(new AiPlaneCheck(configFor(baseUrl)).isUp()).resolves.toBe(
+      false,
+    );
   });
 });

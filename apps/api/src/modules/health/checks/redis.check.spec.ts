@@ -4,7 +4,9 @@ import { RedisCheck } from './redis.check.js';
 
 describe('RedisCheck', () => {
   it('fails within 2500 ms when Redis is unreachable', async () => {
-    const client = createRedisClient({ REDIS_URL: 'redis://127.0.0.1:1' } as AppConfig);
+    const client = createRedisClient({
+      REDIS_URL: 'redis://127.0.0.1:1',
+    } as AppConfig);
     const startedAt = performance.now();
     const outcome = await new RedisCheck(client).isUp().catch(() => false);
     const elapsedMs = performance.now() - startedAt;

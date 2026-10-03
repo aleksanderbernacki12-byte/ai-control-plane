@@ -1,4 +1,10 @@
-import { Global, Inject, Logger, Module, type OnApplicationShutdown } from '@nestjs/common';
+import {
+  Global,
+  Inject,
+  Logger,
+  Module,
+  type OnApplicationShutdown,
+} from '@nestjs/common';
 import { Kysely, PostgresDialect } from 'kysely';
 import pg from 'pg';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
@@ -16,7 +22,9 @@ export function createDatabasePool(config: AppConfig): pg.Pool {
     connectionTimeoutMillis: CONNECTION_TIMEOUT_MS,
     query_timeout: QUERY_TIMEOUT_MS,
   });
-  pool.on('error', (error: Error) => logger.warn(`idle client error: ${error.message}`));
+  pool.on('error', (error: Error) =>
+    logger.warn(`idle client error: ${error.message}`),
+  );
   return pool;
 }
 
@@ -27,7 +35,9 @@ export function createDatabasePool(config: AppConfig): pg.Pool {
       provide: KYSELY,
       inject: [APP_CONFIG],
       useFactory: (config: AppConfig) =>
-        new Kysely<Database>({ dialect: new PostgresDialect({ pool: createDatabasePool(config) }) }),
+        new Kysely<Database>({
+          dialect: new PostgresDialect({ pool: createDatabasePool(config) }),
+        }),
     },
   ],
   exports: [KYSELY],

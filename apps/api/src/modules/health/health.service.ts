@@ -10,7 +10,9 @@ export interface HealthReport {
 
 @Injectable()
 export class HealthService {
-  constructor(@Inject(HEALTH_CHECKS) private readonly healthChecks: HealthCheck[]) {}
+  constructor(
+    @Inject(HEALTH_CHECKS) private readonly healthChecks: HealthCheck[],
+  ) {}
 
   async report(): Promise<HealthReport> {
     const results = await Promise.all(
@@ -20,6 +22,9 @@ export class HealthService {
       }),
     );
     const healthy = results.every(([, state]) => state === 'up');
-    return { status: healthy ? 'ok' : 'degraded', checks: Object.fromEntries(results) };
+    return {
+      status: healthy ? 'ok' : 'degraded',
+      checks: Object.fromEntries(results),
+    };
   }
 }

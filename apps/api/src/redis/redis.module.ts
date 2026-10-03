@@ -1,4 +1,10 @@
-import { Global, Inject, Logger, Module, type OnApplicationShutdown } from '@nestjs/common';
+import {
+  Global,
+  Inject,
+  Logger,
+  Module,
+  type OnApplicationShutdown,
+} from '@nestjs/common';
 import { Redis } from 'ioredis';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 
@@ -15,7 +21,9 @@ export function createRedisClient(config: AppConfig): Redis {
     connectTimeout: CONNECT_TIMEOUT_MS,
     commandTimeout: COMMAND_TIMEOUT_MS,
   });
-  client.on('error', (error: Error) => logger.warn(`connection error: ${error.message}`));
+  client.on('error', (error: Error) =>
+    logger.warn(`connection error: ${error.message}`),
+  );
   return client;
 }
 
