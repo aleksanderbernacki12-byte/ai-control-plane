@@ -1,5 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { ConflictException, Injectable } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { TenantDatabase } from '../../database/tenant-database.js';
 import {
   ApiKeysService,
@@ -66,12 +70,18 @@ export class TenantsService {
   }
 
   async get(tenantId: string): Promise<TenantSummary> {
-    return this.tenantDatabase.withTenant(tenantId, (transaction) =>
-      transaction
-        .selectFrom('tenants')
-        .select(['id', 'name', 'slug'])
-        .where('id', '=', tenantId)
-        .executeTakeFirstOrThrow(),
+    const tenant = await this.tenantDatabase.withTenant(
+      tenantId,
+      (transaction) =>
+        transaction
+          .selectFrom('tenants')
+          .select(['id', 'name', 'slug'])
+          .where('id', '=', tenantId)
+          .executeTakeFirst(),
     );
+    if (!tenant) {
+      throw new NotFoundException('tenant not found');
+    }
+    return tenant;
   }
 }

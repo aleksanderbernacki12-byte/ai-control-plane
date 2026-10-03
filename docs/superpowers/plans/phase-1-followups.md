@@ -3,7 +3,7 @@
 Items found in reviews and deliberately deferred; read before each new phase.
 
 ## From phase 1
-- When Procrastinate arrives: migration `ALTER ROLE ai_app SET search_path = ai, public` (keep public for vector). Never revoke USAGE on public.
+- Never revoke USAGE on public (ai_app needs it for the vector type).
 - Default privileges only cover objects created by `postgres`; a future non-superuser migrator role needs ALTER DEFAULT PRIVILEGES FOR ROLE <migrator>. App roles must never own tables (RLS).
 - Optional: Redis `--save ''`.
 - Production: compose secrets / *_FILE instead of env passwords.
@@ -20,7 +20,7 @@ Items found in reviews and deliberately deferred; read before each new phase.
 - Users and identity model: inserting an email that already exists raises a unique violation, which tells any tenant that the address is registered somewhere. A tenant that knows a user's uuid can also attach that user (FK checks bypass RLS) and then read their email, and FK violation versus success reveals whether a uuid exists. Decide the identity model (OIDC subject vs email) before user endpoints exist.
 - API keys: no `last_used_at` yet; add it with a write at most once a minute per key when usage tracking arrives.
 - `/v1/me` returns the key's id and role but not its name (the auth context does not carry it).
-- Statement timeout, `query_timeout` and Redis `commandTimeout` are all 2 s and global on shared clients; decide per-use limits or separate health clients when slower queries (usage reports) or blocking commands arrive.
+- Statement timeout (2 s for both api_app and ai_app), `query_timeout` and Redis `commandTimeout` are all 2 s and global on shared clients; decide per-use limits or separate health clients when slower queries (usage reports) or blocking commands arrive. Procrastinate workers and RAG/vector queries in the AI plane will need a per-session `SET statement_timeout`.
 - `control.find_api_key` is owned by the superuser postgres; safe as written, but a dedicated NOLOGIN role with BYPASSRLS and column-limited SELECT would shrink the blast radius.
 - Column-level grants: api_app has no UPDATE on tenants and only UPDATE (name, revoked_at) on api_keys. Renaming or suspending tenants via the API, or ON CONFLICT DO UPDATE on api_keys, will need explicit column grants.
 - RLS protects against forgotten WHERE clauses, not against a compromised API: app.tenant_id must always come from the authenticated key and be set transaction-local.

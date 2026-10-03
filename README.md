@@ -23,6 +23,7 @@ After changing database passwords in `.env` or editing `infrastructure/postgres/
 Create a tenant with the platform admin token from `.env`. The response contains the tenant's first `owner` API key, shown only once:
 
 ```bash
+PLATFORM_ADMIN_TOKEN=$(grep '^PLATFORM_ADMIN_TOKEN=' .env | cut -d= -f2)
 curl -X POST localhost:3000/platform/tenants -H "Authorization: Bearer $PLATFORM_ADMIN_TOKEN" \
   -H 'content-type: application/json' -d '{"name":"Demo","slug":"demo"}'
 curl localhost:3000/v1/me -H "Authorization: Bearer <api key>"

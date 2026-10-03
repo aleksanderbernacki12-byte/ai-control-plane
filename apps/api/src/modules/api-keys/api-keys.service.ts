@@ -94,6 +94,8 @@ export class ApiKeysService {
             'expires_at',
             'revoked_at',
           ])
+          // Also filtered in code so isolation does not rest on RLS alone (ARCHITECTURE §7).
+          .where('tenant_id', '=', tenant.tenantId)
           .orderBy('created_at')
           .execute(),
     );
@@ -115,6 +117,7 @@ export class ApiKeysService {
           .selectFrom('api_keys')
           .select(['id', 'role', 'revoked_at', 'expires_at'])
           .where('id', '=', apiKeyId)
+          .where('tenant_id', '=', tenant.tenantId)
           .executeTakeFirst();
         if (!target) {
           throw new NotFoundException('API key not found');
@@ -134,6 +137,7 @@ export class ApiKeysService {
           const activeOwnerKeys = await transaction
             .selectFrom('api_keys')
             .select('id')
+            .where('tenant_id', '=', tenant.tenantId)
             .where('role', '=', 'owner')
             .where('revoked_at', 'is', null)
             .where((eb) =>
@@ -154,6 +158,7 @@ export class ApiKeysService {
           .updateTable('api_keys')
           .set({ revoked_at: sql`coalesce(revoked_at, now())` })
           .where('id', '=', apiKeyId)
+          .where('tenant_id', '=', tenant.tenantId)
           .execute();
       },
     );
