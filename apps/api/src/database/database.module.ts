@@ -8,9 +8,11 @@ import {
 import { Kysely, PostgresDialect } from 'kysely';
 import pg from 'pg';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
+import { KYSELY } from './database.tokens.js';
 import type { Database } from './database.types.js';
+import { TenantDatabase } from './tenant-database.js';
 
-export const KYSELY = Symbol('KYSELY');
+export { KYSELY } from './database.tokens.js';
 
 const CONNECTION_TIMEOUT_MS = 2000;
 const QUERY_TIMEOUT_MS = 2000;
@@ -39,8 +41,9 @@ export function createDatabasePool(config: AppConfig): pg.Pool {
           dialect: new PostgresDialect({ pool: createDatabasePool(config) }),
         }),
     },
+    TenantDatabase,
   ],
-  exports: [KYSELY],
+  exports: [KYSELY, TenantDatabase],
 })
 export class DatabaseModule implements OnApplicationShutdown {
   constructor(@Inject(KYSELY) private readonly database: Kysely<Database>) {}
