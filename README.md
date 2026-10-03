@@ -18,12 +18,30 @@ Both planes expose a dependency-free `GET /livez`, which the container healthche
 
 After changing database passwords in `.env` or editing `infrastructure/postgres/init/`, run `docker compose down -v`. The init scripts only run on a fresh database volume (this deletes local data).
 
-## Develop
+## Use it
 
-Requires Node.js 24+, pnpm 12 and uv.
+Create a tenant with the platform admin token from `.env`. The response contains the tenant's first `owner` API key, shown only once:
 
 ```bash
-scripts/check.sh               # lint, formatting, type checks and tests for both planes
+curl -X POST localhost:3000/platform/tenants -H "Authorization: Bearer $PLATFORM_ADMIN_TOKEN" \
+  -H 'content-type: application/json' -d '{"name":"Demo","slug":"demo"}'
+curl localhost:3000/v1/me -H "Authorization: Bearer <api key>"
+```
+
+| Endpoint | Role | Purpose |
+|---|---|---|
+| `POST /platform/tenants` | platform admin | Create a tenant and its owner key |
+| `GET /v1/me` | any key | Show the tenant and key in use |
+| `POST /v1/admin/api-keys` | admin, owner | Create a key, never with a higher role than your own |
+| `GET /v1/admin/api-keys` | admin, owner | List keys (never secrets) |
+| `DELETE /v1/admin/api-keys/:id` | admin, owner | Revoke a key immediately; never one with a higher role than your own, and never the last owner key (409) |
+
+## Develop
+
+Requires Node.js 24+, pnpm 12, uv and Docker. `scripts/check.sh` needs Docker because it starts Postgres for the integration tests.
+
+```bash
+scripts/check.sh               # lint, formatting, type checks and tests for both planes, including integration tests
 ```
 
 | Path | What it is |
@@ -35,6 +53,14 @@ scripts/check.sh               # lint, formatting, type checks and tests for bot
 
 Add a migration by creating `db/migrations/<YYYYMMDDHHMMSS>_<name>.sql` with `-- migrate:up` and `-- migrate:down` sections. `docker compose up` applies it through the `migrate` service. On a running stack, apply it with `docker compose run --rm migrate`.
 
+After adding a migration, regenerate the database types with `pnpm db:types` in `apps/api` while the stack runs. The `DATABASE_URL` in that command must point at `127.0.0.1:55432` as `api_app`:
+
+```bash
+DATABASE_URL="postgres://api_app:$(grep '^API_DB_PASSWORD=' ../../.env | cut -d= -f2)@127.0.0.1:55432/control_plane" pnpm db:types
+```
+
+`scripts/create-env.sh` also adds new variables from `.env.example` to an existing `.env`.
+
 ## Status
 
-Phase 1 of 8 (foundation) is done. The phases are listed at the end of [ARCHITECTURE.md](ARCHITECTURE.md).
+Phase 2 of 8 (tenants and API keys) is done. The phases are listed at the end of [ARCHITECTURE.md](ARCHITECTURE.md).
