@@ -1,0 +1,148 @@
+import json
+from collections.abc import Callable
+
+import httpx
+import pytest
+
+from ai_service.providers.base import AIProvider
+from ai_service.providers.errors import (
+    ProviderAuthError,
+    ProviderBadRequest,
+    ProviderError,
+    ProviderRateLimited,
+    ProviderTimeout,
+    ProviderUnavailable,
+)
+from ai_service.providers.openai_compatible import OpenAICompatibleProvider
+from ai_service.providers.types import Credential, GenerateRequest, Message
+
+SECRET = "sk-test-secret-value"
+CREDENTIAL = Credential(api_key=SECRET)
+REQUEST = GenerateRequest(model="gpt-test", messages=[Message(role="user", content="Hello!")], max_output_tokens=50)
+
+Handler = Callable[[httpx.Request], httpx.Response]
+
+
+def provider_with(handler: Handler) -> OpenAICompatibleProvider:
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    return OpenAICompatibleProvider(
+        name="openai", base_url="https://llm.test/v1/", timeout_seconds=5, http_client=client
+    )
+
+
+def completion(content: str | None = "Hi!", finish_reason: str = "stop") -> dict[str, object]:
+    return {
+        "id": "chatcmpl-123",
+        "choices": [{"index": 0, "message": {"role": "assistant", "content": content}, "finish_reason": finish_reason}],
+        "usage": {"prompt_tokens": 9, "completion_tokens": 3, "total_tokens": 12},
+    }
+
+
+def test_it_satisfies_the_provider_protocol() -> None:
+    # embed and health_check arrive in the next task; remove this ignore then
+    provider: AIProvider = provider_with(lambda request: httpx.Response(200, json=completion()))  # type: ignore[assignment]
+    assert provider.name == "openai"
+
+
+async def test_it_sends_the_request_and_normalizes_the_answer() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json=completion())
+
+    result = await provider_with(handler).generate(REQUEST, CREDENTIAL)
+
+    assert str(seen[0].url) == "https://llm.test/v1/chat/completions"
+    assert seen[0].headers["authorization"] == f"Bearer {SECRET}"
+    assert json.loads(seen[0].content) == {
+        "model": "gpt-test",
+        "messages": [{"role": "user", "content": "Hello!"}],
+        "max_completion_tokens": 50,
+    }
+    assert (result.text, result.input_tokens, result.output_tokens) == ("Hi!", 9, 3)
+    assert (result.finish_reason, result.provider_request_id) == ("stop", "chatcmpl-123")
+    assert result.latency_ms >= 0
+
+
+async def test_it_leaves_out_max_tokens_when_not_set() -> None:
+    bodies: list[dict[str, object]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        bodies.append(json.loads(request.content))
+        return httpx.Response(200, json=completion())
+
+    await provider_with(handler).generate(REQUEST.model_copy(update={"max_output_tokens": None}), CREDENTIAL)
+    assert "max_completion_tokens" not in bodies[0]
+
+
+@pytest.mark.parametrize(
+    ("finish_reason", "expected"),
+    [("stop", "stop"), ("length", "length"), ("content_filter", "content_filter"), ("tool_calls", "other")],
+)
+async def test_it_maps_finish_reasons(finish_reason: str, expected: str) -> None:
+    provider = provider_with(lambda request: httpx.Response(200, json=completion(finish_reason=finish_reason)))
+    assert (await provider.generate(REQUEST, CREDENTIAL)).finish_reason == expected
+
+
+async def test_a_missing_content_becomes_empty_text() -> None:
+    provider = provider_with(lambda request: httpx.Response(200, json=completion(content=None)))
+    assert (await provider.generate(REQUEST, CREDENTIAL)).text == ""
+
+
+@pytest.mark.parametrize(
+    ("status", "error_type"),
+    [
+        (401, ProviderAuthError),
+        (403, ProviderAuthError),
+        (429, ProviderRateLimited),
+        (400, ProviderBadRequest),
+        (404, ProviderBadRequest),
+        (500, ProviderUnavailable),
+        (503, ProviderUnavailable),
+    ],
+)
+async def test_it_maps_http_failures(status: int, error_type: type[ProviderError]) -> None:
+    body = {"error": {"message": "something went wrong"}}
+    provider = provider_with(lambda request: httpx.Response(status, json=body))
+    with pytest.raises(error_type) as raised:
+        await provider.generate(REQUEST, CREDENTIAL)
+    assert SECRET not in str(raised.value)
+    assert str(status) in str(raised.value)
+
+
+@pytest.mark.parametrize(("header", "expected"), [("7", 7.0), ("0.5", 0.5), ("Wed, 21 Oct 2026 07:28:00 GMT", None)])
+async def test_rate_limits_carry_retry_after_when_it_is_a_number(header: str, expected: float | None) -> None:
+    provider = provider_with(lambda request: httpx.Response(429, headers={"retry-after": header}, json={}))
+    with pytest.raises(ProviderRateLimited) as raised:
+        await provider.generate(REQUEST, CREDENTIAL)
+    assert raised.value.retry_after_seconds == expected
+
+
+async def test_a_timeout_becomes_provider_timeout() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("slow", request=request)
+
+    with pytest.raises(ProviderTimeout):
+        await provider_with(handler).generate(REQUEST, CREDENTIAL)
+
+
+async def test_a_connection_failure_becomes_provider_unavailable() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("refused", request=request)
+
+    with pytest.raises(ProviderUnavailable):
+        await provider_with(handler).generate(REQUEST, CREDENTIAL)
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx.Response(200, text="not json"),
+        httpx.Response(200, json=["not", "an", "object"]),
+        httpx.Response(200, json={"id": "x", "choices": []}),
+    ],
+)
+async def test_a_malformed_answer_becomes_provider_unavailable(response: httpx.Response) -> None:
+    with pytest.raises(ProviderUnavailable):
+        await provider_with(lambda request: response).generate(REQUEST, CREDENTIAL)
