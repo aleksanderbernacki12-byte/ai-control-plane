@@ -62,6 +62,9 @@ DATABASE_URL="postgres://api_app:$(grep '^API_DB_PASSWORD=' ../../.env | cut -d=
 
 `scripts/create-env.sh` also adds new variables from `.env.example` to an existing `.env`.
 
+The AI plane's provider adapters are tested against fake HTTP servers, so no API keys are needed. To check the OpenAI adapter against the real API (costs a few cents), run in `apps/ai-service`:
+`OPENAI_API_KEY=… OPENAI_LIVE_CHAT_MODEL=… [OPENAI_LIVE_EMBEDDING_MODEL=…] uv run pytest tests/providers/test_openai_live.py`
+
 ## Status
 
-Phase 2 of 8 (tenants and API keys) is done. The phases are listed at the end of [ARCHITECTURE.md](ARCHITECTURE.md).
+Phase 3 of 8 (provider abstraction) is done. The phases are listed at the end of [ARCHITECTURE.md](ARCHITECTURE.md).

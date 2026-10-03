@@ -7,9 +7,6 @@ Items found in reviews and deliberately deferred; read before each new phase.
 - Default privileges only cover objects created by `postgres`; a future non-superuser migrator role needs ALTER DEFAULT PRIVILEGES FOR ROLE <migrator>. App roles must never own tables (RLS).
 - Optional: Redis `--save ''`.
 - Production: compose secrets / *_FILE instead of env passwords.
-- AI plane: validate Settings at startup (lifespan) so a misconfigured service fails at boot instead of passing /livez; tests must then provide settings before startup.
-- AI plane: PING_TIMEOUT_SECONDS is per step (connect/query/close), worst case ~6s; rename or comment when touched.
-- AI plane image: add ENV PATH=/app/.venv/bin:$PATH so 'python' in the container is the venv interpreter.
 - Tests for stalled-server paths (pg query stall, Redis stall/backoff) are not automated; consider an integration test.
 - Task 7 minors: pin node:24-slim (and python/uv images) by patch tag or digest; drop sourceMap/declaration from tsconfig.build.json for the image; AbortSignal.timeout in api healthcheck fetch.
 
@@ -28,3 +25,17 @@ Items found in reviews and deliberately deferred; read before each new phase.
 - Routes without @RequireRole accept any valid key (viewer). Fine today; a future write route that forgets the decorator would accept viewer keys. Consider requiring an explicit role on write routes.
 - Revoke uses the Node clock for "is the target owner key active" and the database now() in the lock query; harmless skew at the exact expiry moment.
 - Generated types: role and status are plain string (CHECK constraints are not reflected); kysely-codegen overrides could narrow them.
+
+## From phase 3
+- Provider error messages include up to 200 characters of the provider's error body. The customer's key is now redacted from that body, but other request content may still appear in it. Decide in phase 6 whether provider error details reach logs only, or are trimmed further, before content-logging rules apply.
+- Customer-supplied endpoints (a customer's own vLLM, Azure deployment names) need an explicit design that blocks private address ranges before a credential may carry a URL (ADR 0009).
+- Token counts come from the provider's `usage`; when a provider omits it (or it is missing or empty), the counts silently become 0. Usage tracking in phase 7 should mark such records as estimated.
+- `ProviderError` subclasses cannot be pickled (`Exception.args` holds only the combined message). Add `__reduce__` (and keep `retry_after_seconds`) before errors ever cross a process boundary (worker queues, multiprocessing).
+- Provider request and result models are frozen but not hashable (list fields); switch to tuples if they are ever used as cache keys.
+- `MockProvider`: `latency_ms` is about 0 and token counts are word counts; phase 4 latency-based routing tests need an injectable latency (or a fake clock). Scripted failures re-raise the same exception instance (the traceback grows in long-lived dev use); consider a factory or `with_traceback(None)`.
+- OpenAI-compatible adapter: a 3xx maps to BadRequest (non-retryable); a redirect means a wrong operator base URL, so consider Unavailable.
+- OpenAI-compatible adapter: base URLs with query strings (Azure `?api-version=`) are not supported.
+- OpenAI-compatible adapter: response bodies have no size cap (operator-configured providers only).
+- OpenAI-compatible adapter: `aclose()` also closes an injected client.
+- `ProviderRegistry.aclose` stops at the first provider whose `aclose` raises; close all and re-raise (`asyncio.gather(..., return_exceptions=True)`) if providers with fallible cleanup appear.
+- Tests: Starlette warns that httpx with `starlette.testclient` is deprecated (install httpx2); add httpx2 as a dev dependency before a Starlette release removes the fallback.

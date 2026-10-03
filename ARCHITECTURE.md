@@ -117,6 +117,7 @@ class AIProvider(Protocol):
     async def generate(self, request: GenerateRequest, credential: Credential) -> GenerateResult: ...
     async def embed(self, request: EmbedRequest, credential: Credential) -> EmbedResult: ...
     async def health_check(self, credential: Credential) -> ProviderHealth: ...
+    async def aclose(self) -> None: ...
 ```
 
 - **No `stream` yet:** it joins the protocol when streaming is built (ADR 0009).
@@ -130,6 +131,8 @@ class AIProvider(Protocol):
 - **LiteLLM** may be used inside an adapter as a transport library. It is never imported outside `providers/`, and it is not run as a separate proxy server. Removing it means rewriting one adapter file.
 - **Cost estimation is not part of the provider.** Prices come from the model catalog (section 8). `estimate_cost` is a pure function of catalog prices and token counts, so a provider changing prices is a catalog update, not a code change.
 - **Normalized types:** `GenerateResult` holds the normalized output, token usage, finish reason and provider request id. Provider response formats never leave the adapter.
+- **The registry:** `ProviderRegistry` holds the configured providers by name and is built at startup. A misconfigured AI plane therefore fails at boot. The mock provider is only registered when `AI_SERVICE_ENABLE_MOCK_PROVIDER` is true, as in the dev stack.
+- Every adapter call has a hard deadline (`asyncio.timeout`), keys are checked to be header-safe and redacted from upstream error text, and the default HTTP client ignores proxy environment variables.
 
 ## 5. Routing engine
 
