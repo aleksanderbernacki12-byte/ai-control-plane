@@ -53,4 +53,9 @@ describe('GET /health (e2e)', () => {
       .expect(503)
       .expect({ status: 'degraded', checks: { database: 'up', redis: 'down', aiPlane: 'up' } });
   });
+
+  it('answers /livez with 200 even when a dependency is down', () => {
+    states.redis = false;
+    return request(app.getHttpServer()).get('/livez').expect(200).expect({ status: 'ok' });
+  });
 });

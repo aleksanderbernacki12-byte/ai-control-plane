@@ -5,9 +5,10 @@ import { RedisCheck } from './checks/redis.check.js';
 import { HEALTH_CHECKS, type HealthCheck } from './health-check.js';
 import { HealthController } from './health.controller.js';
 import { HealthService } from './health.service.js';
+import { LivenessController } from './liveness.controller.js';
 
 @Module({
-  controllers: [HealthController],
+  controllers: [HealthController, LivenessController],
   providers: [
     HealthService,
     DatabaseCheck,
