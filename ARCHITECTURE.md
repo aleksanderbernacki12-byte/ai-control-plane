@@ -113,14 +113,20 @@ Business logic depends only on the internal `AIProvider` protocol, never on a ve
 
 ```python
 class AIProvider(Protocol):
+    name: str
     async def generate(self, request: GenerateRequest, credential: Credential) -> GenerateResult: ...
-    def stream(self, request: GenerateRequest, credential: Credential) -> AsyncIterator[StreamEvent]: ...
     async def embed(self, request: EmbedRequest, credential: Credential) -> EmbedResult: ...
     async def health_check(self, credential: Credential) -> ProviderHealth: ...
-    def capabilities(self, model: ModelSpec) -> Capabilities: ...
 ```
 
-- **Implementations:** `MockProvider` (deterministic and free, used by all tests and local development), `OpenAIProvider`, `AnthropicProvider` and later `GoogleProvider`, `AzureOpenAIProvider`, `BedrockProvider` and `LocalProvider` (an OpenAI-compatible endpoint such as vLLM).
+- **No `stream` yet:** it joins the protocol when streaming is built (ADR 0009).
+- **Capabilities come from the model catalog**, not from the provider.
+- **A `Credential` carries only the customer's secret**, never a base URL, so customers cannot point the AI plane at internal addresses (ADR 0009).
+
+- **Implementations:**
+  - `MockProvider`: deterministic and free, used by all tests and local development.
+  - `OpenAICompatibleProvider`: speaks the OpenAI Chat Completions and Embeddings API with httpx. It serves OpenAI and, with another base URL, self-hosted models such as vLLM (ADR 0009).
+  - Later: `AnthropicProvider`, `GoogleProvider`, `AzureOpenAIProvider` and `BedrockProvider`.
 - **LiteLLM** may be used inside an adapter as a transport library. It is never imported outside `providers/`, and it is not run as a separate proxy server. Removing it means rewriting one adapter file.
 - **Cost estimation is not part of the provider.** Prices come from the model catalog (section 8). `estimate_cost` is a pure function of catalog prices and token counts, so a provider changing prices is a catalog update, not a code change.
 - **Normalized types:** `GenerateResult` holds the normalized output, token usage, finish reason and provider request id. Provider response formats never leave the adapter.
