@@ -16,7 +16,7 @@ The first real provider must work with OpenAI and, later, with self-hosted model
 - Each instance has a name and a base URL, configured by the platform operator.
 - It never retries on its own. Fallback is the routing engine's job.
 - It translates every failure into the provider error types:
-  - timeout → `ProviderTimeout`
+  - timeout or 408 → `ProviderTimeout`
   - 429 → `ProviderRateLimited`
   - 5xx or a network failure → `ProviderUnavailable`
   - 401 or 403 → `ProviderAuthError`

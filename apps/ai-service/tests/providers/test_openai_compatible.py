@@ -1,5 +1,6 @@
+import asyncio
 import json
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 
 import httpx
 import pytest
@@ -98,6 +99,7 @@ async def test_a_missing_content_becomes_empty_text() -> None:
         (429, ProviderRateLimited),
         (400, ProviderBadRequest),
         (404, ProviderBadRequest),
+        (408, ProviderTimeout),
         (500, ProviderUnavailable),
         (503, ProviderUnavailable),
     ],
@@ -146,3 +148,46 @@ async def test_a_connection_failure_becomes_provider_unavailable() -> None:
 async def test_a_malformed_answer_becomes_provider_unavailable(response: httpx.Response) -> None:
     with pytest.raises(ProviderUnavailable):
         await provider_with(lambda request: response).generate(REQUEST, CREDENTIAL)
+
+
+async def test_an_echoed_key_is_redacted_from_the_error() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(401, text=f"invalid header: {request.headers['authorization']}")
+
+    with pytest.raises(ProviderAuthError) as raised:
+        await provider_with(handler).generate(REQUEST, CREDENTIAL)
+    assert SECRET not in str(raised.value)
+    assert "[redacted]" in str(raised.value)
+
+
+@pytest.mark.parametrize("api_key", [f"{SECRET}\r\nX-Injected: 1", f"{SECRET}\u00e9"])
+async def test_a_key_that_cannot_be_a_header_is_rejected_without_echoing_it(api_key: str) -> None:
+    provider = provider_with(lambda request: httpx.Response(200, json=completion()))
+    with pytest.raises(ProviderAuthError) as raised:
+        await provider.generate(REQUEST, Credential(api_key=api_key))
+    assert SECRET not in repr(raised.value)
+    assert raised.value.__cause__ is None
+
+
+async def test_a_response_that_trickles_past_the_deadline_becomes_provider_timeout() -> None:
+    async def trickle() -> AsyncIterator[bytes]:
+        for byte in json.dumps(completion()).encode():
+            await asyncio.sleep(0.02)
+            yield bytes([byte])
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=trickle())
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    provider = OpenAICompatibleProvider(
+        name="openai", base_url="https://llm.test/v1", timeout_seconds=0.2, http_client=client
+    )
+    with pytest.raises(ProviderTimeout):
+        await provider.generate(REQUEST, CREDENTIAL)
+
+
+async def test_the_default_client_ignores_proxy_and_ca_environment_variables(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HTTPS_PROXY", "http://proxy.invalid:3128")
+    provider = OpenAICompatibleProvider(name="openai", base_url="https://llm.test/v1", timeout_seconds=5)
+    assert not provider._client.trust_env  # noqa: SLF001
+    await provider.aclose()

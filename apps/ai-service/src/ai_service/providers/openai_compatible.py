@@ -1,3 +1,4 @@
+import asyncio
 import time
 from typing import Any
 
@@ -47,7 +48,8 @@ class OpenAICompatibleProvider:
         self.name = name
         self._base_url = base_url.rstrip("/")
         self._timeout_seconds = timeout_seconds
-        self._client = http_client or httpx.AsyncClient()
+        # trust_env=False: proxy and CA environment variables must not be able to reroute provider traffic and keys.
+        self._client = http_client or httpx.AsyncClient(trust_env=False)
 
     async def generate(self, request: GenerateRequest, credential: Credential) -> GenerateResult:
         body: dict[str, Any] = {
@@ -75,20 +77,26 @@ class OpenAICompatibleProvider:
     async def aclose(self) -> None:
         await self._client.aclose()
 
-    @staticmethod
-    def _headers(credential: Credential) -> dict[str, str]:
-        return {"Authorization": f"Bearer {credential.api_key.get_secret_value()}"}
+    def _headers(self, credential: Credential) -> dict[str, str]:
+        api_key = credential.api_key.get_secret_value()
+        # httpx and h11 quote a rejected header value, key included, in their exception messages.
+        if not (api_key.isascii() and api_key.isprintable()):
+            raise ProviderAuthError(self.name, "API key contains characters not allowed in an HTTP header")
+        return {"Authorization": f"Bearer {api_key}"}
 
     async def _post(self, path: str, body: dict[str, Any], credential: Credential) -> dict[str, Any]:
+        headers = self._headers(credential)
         try:
-            response = await self._client.post(
-                f"{self._base_url}{path}", json=body, headers=self._headers(credential), timeout=self._timeout_seconds
-            )
-        except httpx.TimeoutException as error:
+            # httpx timeouts apply per phase and per read, so a server that trickles bytes would never time out.
+            async with asyncio.timeout(self._timeout_seconds):
+                response = await self._client.post(
+                    f"{self._base_url}{path}", json=body, headers=headers, timeout=self._timeout_seconds
+                )
+        except (httpx.TimeoutException, TimeoutError) as error:
             raise ProviderTimeout(self.name, f"no response within {self._timeout_seconds} s") from error
         except httpx.TransportError as error:
             raise ProviderUnavailable(self.name, f"connection failed: {type(error).__name__}") from error
-        self._raise_for_status(response)
+        self._raise_for_status(response, credential)
         try:
             payload = response.json()
         except ValueError as error:
@@ -97,13 +105,17 @@ class OpenAICompatibleProvider:
             raise ProviderUnavailable(self.name, "response was not a JSON object")
         return payload
 
-    def _raise_for_status(self, response: httpx.Response) -> None:
+    def _raise_for_status(self, response: httpx.Response, credential: Credential) -> None:
         if response.is_success:
             return
         status = response.status_code
-        detail = f"HTTP {status}: {response.text[:ERROR_DETAIL_LIMIT]}"
+        # Some OpenAI-compatible servers echo the Authorization header back in their error body.
+        body = response.text.replace(credential.api_key.get_secret_value(), "[redacted]")
+        detail = f"HTTP {status}: {body[:ERROR_DETAIL_LIMIT]}"
         if status in (401, 403):
             raise ProviderAuthError(self.name, detail)
+        if status == 408:
+            raise ProviderTimeout(self.name, detail)
         if status == 429:
             raise ProviderRateLimited(self.name, detail, retry_after_seconds=retry_after_seconds(response))
         if status >= 500:
