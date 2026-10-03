@@ -20,9 +20,9 @@ class PostgresProbe:
         try:
             connection = await asyncpg.connect(self._database_url, timeout=PING_TIMEOUT_SECONDS)
             try:
-                return bool(await connection.fetchval("select 1") == 1)
+                return bool(await connection.fetchval("select 1", timeout=PING_TIMEOUT_SECONDS) == 1)
             finally:
-                await connection.close()
+                await connection.close(timeout=PING_TIMEOUT_SECONDS)
         except OSError, TimeoutError, asyncpg.PostgresError:
             return False
 

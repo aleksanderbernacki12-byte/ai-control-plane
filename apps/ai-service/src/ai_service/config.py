@@ -5,7 +5,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="AI_SERVICE_")
+    model_config = SettingsConfigDict(env_prefix="AI_SERVICE_", hide_input_in_errors=True)
 
     database_url: SecretStr
     internal_service_token: SecretStr = Field(min_length=32)

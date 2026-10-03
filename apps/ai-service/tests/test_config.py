@@ -14,3 +14,4 @@ def test_settings_read_the_prefixed_environment(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setenv("AI_SERVICE_INTERNAL_SERVICE_TOKEN", "t" * 32)
     settings = Settings()
     assert settings.database_url.get_secret_value().startswith("postgres://ai_app")
+    assert settings.internal_service_token.get_secret_value() == "t" * 32

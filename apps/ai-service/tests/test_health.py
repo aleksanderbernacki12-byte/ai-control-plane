@@ -10,17 +10,20 @@ TOKEN = "t" * 32
 class FakeProbe:
     def __init__(self, healthy: bool) -> None:
         self.healthy = healthy
+        self.calls = 0
 
     async def ping(self) -> bool:
+        self.calls += 1
         return self.healthy
 
 
-def client_for(healthy: bool = True) -> AsyncClient:
+def client_for(healthy: bool = True, probe: FakeProbe | None = None) -> AsyncClient:
+    probe = probe or FakeProbe(healthy)
     app = create_app()
     app.dependency_overrides[get_settings] = lambda: Settings(
         database_url="postgres://unused", internal_service_token=TOKEN
     )
-    app.dependency_overrides[get_database_probe] = lambda: FakeProbe(healthy)
+    app.dependency_overrides[get_database_probe] = lambda: probe
     return AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
 
 
@@ -55,3 +58,11 @@ async def test_health_reports_the_database_down_as_503() -> None:
         response = await client.get("/internal/health", headers={"Authorization": f"Bearer {TOKEN}"})
     assert response.status_code == 503
     assert response.json() == {"status": "degraded", "checks": {"database": "down"}}
+
+
+async def test_unauthenticated_request_never_calls_the_probe() -> None:
+    probe = FakeProbe(healthy=True)
+    async with client_for(probe=probe) as client:
+        response = await client.get("/internal/health")
+    assert response.status_code == 401
+    assert probe.calls == 0
