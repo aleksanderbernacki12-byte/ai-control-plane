@@ -142,6 +142,7 @@ export class ApiKeysService {
                 eb('expires_at', '>', sql<Date>`now()`),
               ]),
             )
+            .orderBy('id')
             .forUpdate()
             .execute();
           if (!activeOwnerKeys.some((key) => key.id !== apiKeyId)) {

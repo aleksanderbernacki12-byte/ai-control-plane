@@ -115,6 +115,14 @@ describe('POST /platform/tenants', () => {
     await post({ name: 'Acme', slug: 'Not A Slug' }).expect(400);
     await post({ name: 'Acme', slug: uniqueSlug(), plan: 'gold' }).expect(400);
   });
+
+  it('rejects a name containing a NUL character with 400', async () => {
+    await request(app.getHttpServer())
+      .post('/platform/tenants')
+      .set('Authorization', platformAuthorization())
+      .send({ name: 'a\u0000b', slug: uniqueSlug() })
+      .expect(400);
+  });
 });
 
 describe('GET /v1/me', () => {
@@ -287,5 +295,32 @@ describe('/v1/admin/api-keys', () => {
       .get('/v1/me')
       .set('Authorization', `Bearer ${ownerToken}`)
       .expect(401);
+  });
+
+  it('keeps an owner key when two owners revoke each other at the same time', async () => {
+    for (let round = 0; round < 10; round += 1) {
+      const { ownerToken } = await createTenant();
+      const [firstKeyId] = await listKeyIds(ownerToken);
+      const second = await createKey(ownerToken, 'owner');
+      const revoke = (keyId: string, token: string) =>
+        request(app.getHttpServer())
+          .delete(`/v1/admin/api-keys/${keyId}`)
+          .set('Authorization', `Bearer ${token}`);
+      await Promise.all([
+        revoke(second.id, ownerToken),
+        revoke(firstKeyId, second.token),
+      ]);
+      const statuses = await Promise.all(
+        [ownerToken, second.token].map(
+          async (token) =>
+            (
+              await request(app.getHttpServer())
+                .get('/v1/me')
+                .set('Authorization', `Bearer ${token}`)
+            ).status,
+        ),
+      );
+      expect(statuses.filter((status) => status === 200)).toHaveLength(1);
+    }
   });
 });

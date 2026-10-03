@@ -22,7 +22,12 @@ import {
 } from './api-keys.service.js';
 
 const createApiKeySchema = z.strictObject({
-  name: z.string().trim().min(1).max(100),
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(100)
+    .refine((value) => !value.includes('\u0000'), 'must not contain NUL'),
   role: z.enum(ROLES),
 });
 

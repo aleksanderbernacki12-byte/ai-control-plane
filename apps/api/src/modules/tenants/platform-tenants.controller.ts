@@ -5,7 +5,12 @@ import { PlatformAdminGuard } from '../auth/platform-admin.guard.js';
 import { type TenantSummary, TenantsService } from './tenants.service.js';
 
 const createTenantSchema = z.strictObject({
-  name: z.string().trim().min(1).max(200),
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(200)
+    .refine((value) => !value.includes('\u0000'), 'must not contain NUL'),
   slug: z
     .string()
     .max(63)

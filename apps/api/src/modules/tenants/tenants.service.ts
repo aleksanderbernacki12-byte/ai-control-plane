@@ -14,9 +14,15 @@ export interface TenantSummary {
 
 const UNIQUE_VIOLATION = '23505';
 
-function isUniqueViolation(error: unknown): boolean {
+const SLUG_CONSTRAINT = 'tenants_slug_key';
+
+function isSlugTaken(error: unknown): boolean {
   return (
-    error instanceof Error && 'code' in error && error.code === UNIQUE_VIOLATION
+    error instanceof Error &&
+    'code' in error &&
+    error.code === UNIQUE_VIOLATION &&
+    'constraint' in error &&
+    error.constraint === SLUG_CONSTRAINT
   );
 }
 
@@ -52,7 +58,7 @@ export class TenantsService {
         },
       );
     } catch (error) {
-      if (isUniqueViolation(error)) {
+      if (isSlugTaken(error)) {
         throw new ConflictException(`slug ${slug} is taken`);
       }
       throw error;
