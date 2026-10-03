@@ -52,3 +52,8 @@ def test_each_error_says_whether_another_model_may_be_tried(error_type: type[Pro
 
 def test_rate_limit_keeps_the_retry_after_hint() -> None:
     assert ProviderRateLimited("openai", "slow down", retry_after_seconds=7.0).retry_after_seconds == 7.0
+
+
+def test_an_empty_api_key_is_rejected() -> None:
+    with pytest.raises(ValidationError):
+        Credential(api_key="")

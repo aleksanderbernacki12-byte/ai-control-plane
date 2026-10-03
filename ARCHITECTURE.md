@@ -132,7 +132,7 @@ class AIProvider(Protocol):
 - **Cost estimation is not part of the provider.** Prices come from the model catalog (section 8). `estimate_cost` is a pure function of catalog prices and token counts, so a provider changing prices is a catalog update, not a code change.
 - **Normalized types:** `GenerateResult` holds the normalized output, token usage, finish reason and provider request id. Provider response formats never leave the adapter.
 - **The registry:** `ProviderRegistry` holds the configured providers by name and is built at startup. A misconfigured AI plane therefore fails at boot. The mock provider is only registered when `AI_SERVICE_ENABLE_MOCK_PROVIDER` is true, as in the dev stack.
-- Every adapter call has a hard deadline (`asyncio.timeout`), keys are checked to be header-safe and redacted from upstream error text, and the default HTTP client ignores proxy environment variables.
+- **Safety in every adapter call:** every call has a hard deadline (`asyncio.timeout`), keys are checked to be header-safe and redacted from upstream error text, and the default HTTP client ignores proxy and CA environment variables.
 
 ## 5. Routing engine
 
@@ -152,7 +152,7 @@ flowchart LR
 - **Routing profile** (tenant configuration, sent with each request): the weights, preferred providers, an explicit fallback chain and a pinned model when the caller does not ask for `auto`.
 - **Extensibility:** new filters and scorers are classes registered by name. Profiles refer to them by name.
 - **Explainability:** every decision returns the chosen model, its fallbacks and the reason each other candidate was filtered out or ranked lower. The reasons are stored with the request.
-- **Fallback:** if the chosen model fails with a retryable error (timeout, 429, 5xx), the next fallback is tried within the same policy constraints. Each attempt is recorded.
+- **Fallback:** if the chosen model fails with a retryable error (timeout, 408, 429, 5xx, network failure or malformed response), the next fallback is tried within the same policy constraints. Each attempt is recorded.
 
 The routing engine is a pure function of its inputs plus live health data, which makes it straightforward to unit test.
 

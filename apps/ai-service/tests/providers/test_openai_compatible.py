@@ -112,12 +112,31 @@ async def test_it_maps_http_failures(status: int, error_type: type[ProviderError
     assert str(status) in str(raised.value)
 
 
-@pytest.mark.parametrize(("header", "expected"), [("7", 7.0), ("0.5", 0.5), ("Wed, 21 Oct 2026 07:28:00 GMT", None)])
+@pytest.mark.parametrize(
+    ("header", "expected"),
+    [
+        ("7", 7.0),
+        ("0.5", 0.5),
+        ("Wed, 21 Oct 2026 07:28:00 GMT", None),
+        ("inf", None),
+        ("nan", None),
+        ("-5", None),
+        ("1e400", None),
+    ],
+)
 async def test_rate_limits_carry_retry_after_when_it_is_a_number(header: str, expected: float | None) -> None:
     provider = provider_with(lambda request: httpx.Response(429, headers={"retry-after": header}, json={}))
     with pytest.raises(ProviderRateLimited) as raised:
         await provider.generate(REQUEST, CREDENTIAL)
     assert raised.value.retry_after_seconds == expected
+
+
+async def test_text_that_cannot_be_encoded_becomes_bad_request_without_echo() -> None:
+    request = GenerateRequest(model="gpt-test", messages=[Message(role="user", content="a\ud800b")])
+    with pytest.raises(ProviderBadRequest) as raised:
+        await provider_with(lambda request: httpx.Response(200, json=completion())).generate(request, CREDENTIAL)
+    assert str(raised.value).endswith("request contains text that cannot be encoded")
+    assert "ud800" not in str(raised.value)
 
 
 async def test_a_timeout_becomes_provider_timeout() -> None:

@@ -21,6 +21,9 @@ The first real provider must work with OpenAI and, later, with self-hosted model
   - 5xx or a network failure → `ProviderUnavailable`
   - 401 or 403 → `ProviderAuthError`
   - other 4xx → `ProviderBadRequest`
+  - malformed or non-JSON response → `ProviderUnavailable`
+  - 3xx → `ProviderBadRequest` (see follow-ups)
+  - text that cannot be encoded → `ProviderBadRequest`
 
 **Neither the OpenAI SDK nor LiteLLM is used yet.** LiteLLM may still be used inside a future adapter for APIs that are not OpenAI-compatible, such as Bedrock, as §4 allows.
 

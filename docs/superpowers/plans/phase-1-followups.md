@@ -27,7 +27,7 @@ Items found in reviews and deliberately deferred; read before each new phase.
 - Generated types: role and status are plain string (CHECK constraints are not reflected); kysely-codegen overrides could narrow them.
 
 ## From phase 3
-- Provider error messages include up to 200 characters of the provider's error body. The customer's key is now redacted from that body, but other request content may still appear in it. Decide in phase 6 whether provider error details reach logs only, or are trimmed further, before content-logging rules apply.
+- Provider error messages include up to 200 characters of the provider's error body. The customer's key is now redacted from that body, but other request content may still appear in it. Decide in phase 6 whether provider error details reach logs only, or are trimmed further, before content-logging rules apply. OpenAI's own 401 body contains a masked partial key (sk-…abcd), which exact-match redaction cannot remove; phase 6 should trim or drop provider bodies before they reach logs, and never capture stack-frame locals (headers, api_key) in error reporting.
 - Customer-supplied endpoints (a customer's own vLLM, Azure deployment names) need an explicit design that blocks private address ranges before a credential may carry a URL (ADR 0009).
 - Token counts come from the provider's `usage`; when a provider omits it (or it is missing or empty), the counts silently become 0. Usage tracking in phase 7 should mark such records as estimated.
 - `ProviderError` subclasses cannot be pickled (`Exception.args` holds only the combined message). Add `__reduce__` (and keep `retry_after_seconds`) before errors ever cross a process boundary (worker queues, multiprocessing).
@@ -38,4 +38,6 @@ Items found in reviews and deliberately deferred; read before each new phase.
 - OpenAI-compatible adapter: response bodies have no size cap (operator-configured providers only).
 - OpenAI-compatible adapter: `aclose()` also closes an injected client.
 - `ProviderRegistry.aclose` stops at the first provider whose `aclose` raises; close all and re-raise (`asyncio.gather(..., return_exceptions=True)`) if providers with fallible cleanup appear.
+- Phase 4: routing's provider-health filter needs passive health from call outcomes or an operator-level probe: `health_check` requires a customer credential.
+- Phase 4: `ProviderError` carries no latency or status code; routing must time each attempt itself.
 - Tests: Starlette warns that httpx with `starlette.testclient` is deprecated (install httpx2); add httpx2 as a dev dependency before a Starlette release removes the fallback.

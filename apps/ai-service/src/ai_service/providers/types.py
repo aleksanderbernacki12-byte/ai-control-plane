@@ -50,4 +50,4 @@ class ProviderHealth(FrozenModel):
 class Credential(FrozenModel):
     # Only the customer's secret, never a base URL, so a customer cannot point the AI plane
     # at internal addresses (ADR 0009).
-    api_key: SecretStr
+    api_key: SecretStr = Field(min_length=1)

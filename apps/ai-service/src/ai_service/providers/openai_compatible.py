@@ -49,9 +49,10 @@ def retry_after_seconds(response: httpx.Response) -> float | None:
     if value is None:
         return None
     try:
-        return float(value)
+        seconds = float(value)
     except ValueError:
         return None
+    return seconds if math.isfinite(seconds) and seconds >= 0 else None
 
 
 class OpenAICompatibleProvider:
@@ -151,6 +152,8 @@ class OpenAICompatibleProvider:
                 )
         except (httpx.TimeoutException, TimeoutError) as error:
             raise ProviderTimeout(self.name, f"no response within {self._timeout_seconds} s") from error
+        except UnicodeEncodeError:
+            raise ProviderBadRequest(self.name, "request contains text that cannot be encoded") from None
         except (httpx.TransportError, httpx.DecodingError) as error:
             raise ProviderUnavailable(self.name, f"connection failed: {type(error).__name__}") from error
         self._raise_for_status(response, credential)

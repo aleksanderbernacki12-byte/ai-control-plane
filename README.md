@@ -45,6 +45,8 @@ Requires Node.js 24+, pnpm 12, uv and Docker. `scripts/check.sh` needs Docker be
 scripts/check.sh               # lint, formatting, type checks and tests for both planes, including integration tests
 ```
 
+AI plane provider settings: `AI_SERVICE_OPENAI_BASE_URL` (default `https://api.openai.com/v1`), `AI_SERVICE_PROVIDER_TIMEOUT_SECONDS` (default 30, a hard per-call deadline), `AI_SERVICE_ENABLE_MOCK_PROVIDER` (dev only).
+
 | Path | What it is |
 |---|---|
 | `apps/api` | Control plane: NestJS, TypeScript (strict), Vitest |
