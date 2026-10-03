@@ -15,7 +15,7 @@ from ai_service.providers.errors import (
     ProviderUnavailable,
 )
 from ai_service.providers.openai_compatible import OpenAICompatibleProvider
-from ai_service.providers.types import Credential, GenerateRequest, Message
+from ai_service.providers.types import Credential, EmbedRequest, GenerateRequest, Message
 
 SECRET = "sk-test-secret-value"
 CREDENTIAL = Credential(api_key=SECRET)
@@ -40,8 +40,7 @@ def completion(content: str | None = "Hi!", finish_reason: str = "stop") -> dict
 
 
 def test_it_satisfies_the_provider_protocol() -> None:
-    # embed and health_check arrive in the next task; remove this ignore then
-    provider: AIProvider = provider_with(lambda request: httpx.Response(200, json=completion()))  # type: ignore[assignment]
+    provider: AIProvider = provider_with(lambda request: httpx.Response(200, json=completion()))
     assert provider.name == "openai"
 
 
@@ -191,3 +190,69 @@ async def test_the_default_client_ignores_proxy_and_ca_environment_variables(mon
     provider = OpenAICompatibleProvider(name="openai", base_url="https://llm.test/v1", timeout_seconds=5)
     assert not provider._client.trust_env  # noqa: SLF001
     await provider.aclose()
+
+
+EMBED_REQUEST = EmbedRequest(model="embed-test", inputs=["first", "second"])
+
+
+async def test_it_embeds_in_input_order() -> None:
+    bodies: list[dict[str, object]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        bodies.append(json.loads(request.content))
+        assert str(request.url) == "https://llm.test/v1/embeddings"
+        return httpx.Response(
+            200,
+            json={
+                "data": [{"index": 1, "embedding": [0.3, 0.4]}, {"index": 0, "embedding": [0.1, 0.2]}],
+                "usage": {"prompt_tokens": 4, "total_tokens": 4},
+            },
+        )
+
+    result = await provider_with(handler).embed(EMBED_REQUEST, CREDENTIAL)
+    assert bodies[0] == {"model": "embed-test", "input": ["first", "second"], "encoding_format": "float"}
+    assert result.vectors == [[0.1, 0.2], [0.3, 0.4]]
+    assert result.input_tokens == 4
+
+
+async def test_an_embedding_count_mismatch_becomes_provider_unavailable() -> None:
+    body = {"data": [{"index": 0, "embedding": [0.1]}], "usage": {"prompt_tokens": 1}}
+    with pytest.raises(ProviderUnavailable):
+        await provider_with(lambda request: httpx.Response(200, json=body)).embed(EMBED_REQUEST, CREDENTIAL)
+
+
+async def test_embedding_failures_use_the_same_error_mapping() -> None:
+    with pytest.raises(ProviderAuthError):
+        await provider_with(lambda request: httpx.Response(401, json={})).embed(EMBED_REQUEST, CREDENTIAL)
+
+
+async def test_health_is_good_when_the_models_list_answers() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json={"data": []})
+
+    health = await provider_with(handler).health_check(CREDENTIAL)
+    assert health.healthy is True
+    assert (seen[0].method, str(seen[0].url)) == ("GET", "https://llm.test/v1/models")
+
+
+@pytest.mark.parametrize(
+    ("handler", "detail"),
+    [
+        (lambda request: httpx.Response(401, json={}), "ProviderAuthError"),
+        (lambda request: httpx.Response(503, json={}), "ProviderUnavailable"),
+    ],
+)
+async def test_health_reports_failures_instead_of_raising(handler: Handler, detail: str) -> None:
+    health = await provider_with(handler).health_check(CREDENTIAL)
+    assert (health.healthy, health.detail) == (False, detail)
+
+
+async def test_health_reports_a_timeout_instead_of_raising() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("slow", request=request)
+
+    health = await provider_with(handler).health_check(CREDENTIAL)
+    assert (health.healthy, health.detail) == (False, "ProviderTimeout")

@@ -7,11 +7,20 @@ import httpx
 from ai_service.providers.errors import (
     ProviderAuthError,
     ProviderBadRequest,
+    ProviderError,
     ProviderRateLimited,
     ProviderTimeout,
     ProviderUnavailable,
 )
-from ai_service.providers.types import Credential, FinishReason, GenerateRequest, GenerateResult
+from ai_service.providers.types import (
+    Credential,
+    EmbedRequest,
+    EmbedResult,
+    FinishReason,
+    GenerateRequest,
+    GenerateResult,
+    ProviderHealth,
+)
 
 ERROR_DETAIL_LIMIT = 200
 FINISH_REASONS: dict[str, FinishReason] = {"stop": "stop", "length": "length", "content_filter": "content_filter"}
@@ -74,6 +83,32 @@ class OpenAICompatibleProvider:
         except (KeyError, IndexError, TypeError, AttributeError, ValueError) as error:
             raise ProviderUnavailable(self.name, "malformed chat completion response") from error
 
+    async def embed(self, request: EmbedRequest, credential: Credential) -> EmbedResult:
+        started = time.perf_counter()
+        payload = await self._post(
+            "/embeddings", {"model": request.model, "input": request.inputs, "encoding_format": "float"}, credential
+        )
+        try:
+            items = sorted(payload["data"], key=lambda item: item["index"])
+            vectors = [[float(value) for value in item["embedding"]] for item in items]
+            usage = payload.get("usage") or {}
+            result = EmbedResult(
+                vectors=vectors, input_tokens=usage.get("prompt_tokens", 0), latency_ms=elapsed_ms(started)
+            )
+        except (KeyError, TypeError, AttributeError, ValueError) as error:
+            raise ProviderUnavailable(self.name, "malformed embeddings response") from error
+        if len(result.vectors) != len(request.inputs):
+            raise ProviderUnavailable(self.name, "embedding count does not match the inputs")
+        return result
+
+    async def health_check(self, credential: Credential) -> ProviderHealth:
+        started = time.perf_counter()
+        try:
+            await self._get("/models", credential)
+        except ProviderError as error:
+            return ProviderHealth(healthy=False, latency_ms=elapsed_ms(started), detail=type(error).__name__)
+        return ProviderHealth(healthy=True, latency_ms=elapsed_ms(started))
+
     async def aclose(self) -> None:
         await self._client.aclose()
 
@@ -85,12 +120,20 @@ class OpenAICompatibleProvider:
         return {"Authorization": f"Bearer {api_key}"}
 
     async def _post(self, path: str, body: dict[str, Any], credential: Credential) -> dict[str, Any]:
+        return await self._send("POST", path, credential, body)
+
+    async def _get(self, path: str, credential: Credential) -> dict[str, Any]:
+        return await self._send("GET", path, credential, None)
+
+    async def _send(
+        self, method: str, path: str, credential: Credential, body: dict[str, Any] | None
+    ) -> dict[str, Any]:
         headers = self._headers(credential)
         try:
             # httpx timeouts apply per phase and per read, so a server that trickles bytes would never time out.
             async with asyncio.timeout(self._timeout_seconds):
-                response = await self._client.post(
-                    f"{self._base_url}{path}", json=body, headers=headers, timeout=self._timeout_seconds
+                response = await self._client.request(
+                    method, f"{self._base_url}{path}", json=body, headers=headers, timeout=self._timeout_seconds
                 )
         except (httpx.TimeoutException, TimeoutError) as error:
             raise ProviderTimeout(self.name, f"no response within {self._timeout_seconds} s") from error
