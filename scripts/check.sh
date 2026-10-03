@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Lint, type check and test both planes without Docker.
+# Lint, formatting, type checks and tests for both planes without Docker.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
