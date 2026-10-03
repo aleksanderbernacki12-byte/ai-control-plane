@@ -15,6 +15,8 @@ const configFor = (aiServiceUrl: string): AppConfig => ({
   REDIS_URL: 'redis://localhost:6379',
   AI_SERVICE_URL: aiServiceUrl,
   INTERNAL_SERVICE_TOKEN: TOKEN,
+  API_KEY_PEPPER: 'p'.repeat(32),
+  PLATFORM_ADMIN_TOKEN: 'a'.repeat(32),
 });
 
 beforeAll(async () => {

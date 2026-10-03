@@ -30,6 +30,8 @@ describe('GET /health (e2e)', () => {
     vi.stubEnv('REDIS_URL', 'redis://127.0.0.1:1');
     vi.stubEnv('AI_SERVICE_URL', 'http://127.0.0.1:1');
     vi.stubEnv('INTERNAL_SERVICE_TOKEN', 'x'.repeat(32));
+    vi.stubEnv('API_KEY_PEPPER', 'p'.repeat(32));
+    vi.stubEnv('PLATFORM_ADMIN_TOKEN', 'a'.repeat(32));
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(HEALTH_CHECKS)
       .useValue(fakeChecks)

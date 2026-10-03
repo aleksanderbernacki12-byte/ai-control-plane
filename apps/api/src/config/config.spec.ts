@@ -5,6 +5,8 @@ const valid = {
   REDIS_URL: 'redis://redis:6379',
   AI_SERVICE_URL: 'http://ai-service:8000',
   INTERNAL_SERVICE_TOKEN: 'x'.repeat(32),
+  API_KEY_PEPPER: 'p'.repeat(32),
+  PLATFORM_ADMIN_TOKEN: 'a'.repeat(32),
 };
 
 describe('loadConfig', () => {
@@ -20,6 +22,18 @@ describe('loadConfig', () => {
     expect(() =>
       loadConfig({ ...valid, INTERNAL_SERVICE_TOKEN: 'short' }),
     ).toThrow(/INTERNAL_SERVICE_TOKEN/);
+  });
+
+  it('rejects a short API key pepper', () => {
+    expect(() => loadConfig({ ...valid, API_KEY_PEPPER: 'short' })).toThrow(
+      /API_KEY_PEPPER/,
+    );
+  });
+
+  it('rejects a short platform admin token', () => {
+    expect(() =>
+      loadConfig({ ...valid, PLATFORM_ADMIN_TOKEN: 'short' }),
+    ).toThrow(/PLATFORM_ADMIN_TOKEN/);
   });
 
   it('rejects a missing database url', () => {

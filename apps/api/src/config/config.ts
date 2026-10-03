@@ -6,6 +6,8 @@ const configSchema = z.object({
   REDIS_URL: z.url({ protocol: /^rediss?$/ }),
   AI_SERVICE_URL: z.url({ protocol: /^https?$/ }),
   INTERNAL_SERVICE_TOKEN: z.string().min(32),
+  API_KEY_PEPPER: z.string().min(32),
+  PLATFORM_ADMIN_TOKEN: z.string().min(32),
 });
 
 export type AppConfig = z.infer<typeof configSchema>;
