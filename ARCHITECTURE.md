@@ -100,7 +100,8 @@ Internal endpoints require a service token and are reachable only on the interna
 | `POST /internal/ai/embed` | Embeddings through the same provider layer |
 | `POST /internal/ai/retrieve` | RAG retrieval for a knowledge base |
 | `PUT /internal/credentials/{id}` | Store or rotate a tenant's provider key (encrypted here, never returned) |
-| `GET /internal/health` | Liveness and provider health |
+| `GET /livez` | Container liveness only. No token and no details |
+| `GET /internal/health` | Dependency health (database now, providers later) |
 
 The control plane calls the AI plane. The AI plane never calls the control plane. This one-way dependency is what keeps the two loosely coupled.
 
@@ -187,7 +188,7 @@ The rules are combined by fixed, documented rules: deny beats allow, region sets
 
 ## 8. Database
 
-There is one PostgreSQL 17 instance with pgvector. Each service owns one schema and writes only to its own:
+There is one PostgreSQL 18 instance with pgvector. Each service owns one schema and writes only to its own:
 
 | Schema | Owner | Tables |
 |---|---|---|
