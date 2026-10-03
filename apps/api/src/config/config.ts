@@ -1,10 +1,10 @@
 import { z } from 'zod';
 
 const configSchema = z.object({
-  PORT: z.coerce.number().int().positive().default(3000),
-  DATABASE_URL: z.url(),
-  REDIS_URL: z.url(),
-  AI_SERVICE_URL: z.url(),
+  PORT: z.coerce.number().int().positive().max(65535).default(3000),
+  DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+  REDIS_URL: z.url({ protocol: /^rediss?$/ }),
+  AI_SERVICE_URL: z.url({ protocol: /^https?$/ }),
   INTERNAL_SERVICE_TOKEN: z.string().min(32),
 });
 

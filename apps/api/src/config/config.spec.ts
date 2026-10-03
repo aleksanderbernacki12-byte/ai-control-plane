@@ -17,11 +17,35 @@ describe('loadConfig', () => {
   });
 
   it('rejects a short internal service token', () => {
-    expect(() => loadConfig({ ...valid, INTERNAL_SERVICE_TOKEN: 'short' })).toThrow();
+    expect(() => loadConfig({ ...valid, INTERNAL_SERVICE_TOKEN: 'short' })).toThrow(
+      /INTERNAL_SERVICE_TOKEN/,
+    );
   });
 
   it('rejects a missing database url', () => {
     const { DATABASE_URL: _omitted, ...withoutDatabase } = valid;
-    expect(() => loadConfig(withoutDatabase)).toThrow();
+    expect(() => loadConfig(withoutDatabase)).toThrow(/DATABASE_URL/);
+  });
+
+  it('rejects a database url with the wrong protocol', () => {
+    expect(() => loadConfig({ ...valid, DATABASE_URL: 'http://postgres:5432/control_plane' })).toThrow(
+      /DATABASE_URL/,
+    );
+  });
+
+  it('rejects a port above 65535', () => {
+    expect(() => loadConfig({ ...valid, PORT: '70000' })).toThrow(/PORT/);
+  });
+
+  it('does not echo the rejected token in the error message', () => {
+    const rejectedToken = 'secret-but-short';
+    let message = '';
+    try {
+      loadConfig({ ...valid, INTERNAL_SERVICE_TOKEN: rejectedToken });
+    } catch (error) {
+      message = String(error instanceof Error ? error.message : error);
+    }
+    expect(message).toContain('INTERNAL_SERVICE_TOKEN');
+    expect(message).not.toContain(rejectedToken);
   });
 });
