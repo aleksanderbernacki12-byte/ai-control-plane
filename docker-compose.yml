@@ -44,6 +44,21 @@ services:
         condition: service_healthy
     networks: [backend]
 
+  ai-service:
+    build: ./apps/ai-service
+    environment:
+      AI_SERVICE_DATABASE_URL: postgres://ai_app:${AI_DB_PASSWORD}@postgres:5432/control_plane
+      AI_SERVICE_INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?set INTERNAL_SERVICE_TOKEN in .env}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/livez', timeout=2)"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    networks: [backend]
+
 volumes:
   postgres-data:
 
