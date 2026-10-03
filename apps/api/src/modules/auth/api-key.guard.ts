@@ -9,7 +9,7 @@ import { Reflector } from '@nestjs/core';
 import { ApiKeyAuthService } from './api-key-auth.service.js';
 import { bearerToken } from './bearer.js';
 import { REQUIRED_ROLE } from './require-role.decorator.js';
-import { type Role, roleAtLeast } from './roles.js';
+import { ROLES, type Role, roleAtLeast } from './roles.js';
 import type { AuthenticatedRequest } from './tenant-context.js';
 
 @Injectable()
@@ -26,11 +26,18 @@ export class ApiKeyGuard implements CanActivate {
     if (!tenant) {
       throw new UnauthorizedException('invalid API key');
     }
-    const required =
-      this.reflector.getAllAndOverride<Role | undefined>(REQUIRED_ROLE, [
+    // A method can only tighten a class's requirement, never lower it.
+    const declared = this.reflector
+      .getAll<(Role | undefined)[]>(REQUIRED_ROLE, [
         context.getHandler(),
         context.getClass(),
-      ]) ?? 'viewer';
+      ])
+      .filter((role): role is Role => role !== undefined);
+    const required = declared.reduce<Role>(
+      (strictest, role) =>
+        ROLES.indexOf(role) > ROLES.indexOf(strictest) ? role : strictest,
+      'viewer',
+    );
     if (!roleAtLeast(tenant.role, required)) {
       throw new ForbiddenException(`requires role ${required}`);
     }
