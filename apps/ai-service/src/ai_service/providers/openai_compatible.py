@@ -1,4 +1,5 @@
 import asyncio
+import math
 import time
 from typing import Any
 
@@ -28,6 +29,15 @@ FINISH_REASONS: dict[str, FinishReason] = {"stop": "stop", "length": "length", "
 
 def elapsed_ms(started: float) -> float:
     return (time.perf_counter() - started) * 1000
+
+
+def vector_of(embedding: object) -> list[float]:
+    if not isinstance(embedding, list) or not embedding:
+        raise ValueError("embedding must be a non-empty list")
+    for value in embedding:
+        if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
+            raise ValueError("embedding values must be finite numbers")
+    return [float(value) for value in embedding]
 
 
 def finish_reason_of(value: object) -> FinishReason:
@@ -90,15 +100,19 @@ class OpenAICompatibleProvider:
         )
         try:
             items = sorted(payload["data"], key=lambda item: item["index"])
-            vectors = [[float(value) for value in item["embedding"]] for item in items]
+            vectors = [vector_of(item["embedding"]) for item in items]
+            if len({len(vector) for vector in vectors}) > 1:
+                raise ValueError("embeddings differ in length")
             usage = payload.get("usage") or {}
             result = EmbedResult(
                 vectors=vectors, input_tokens=usage.get("prompt_tokens", 0), latency_ms=elapsed_ms(started)
             )
+            indices = [item["index"] for item in items]
         except (KeyError, TypeError, AttributeError, ValueError) as error:
             raise ProviderUnavailable(self.name, "malformed embeddings response") from error
-        if len(result.vectors) != len(request.inputs):
-            raise ProviderUnavailable(self.name, "embedding count does not match the inputs")
+        # A count check alone would accept duplicate or shifted indices and pair vectors with the wrong inputs.
+        if indices != list(range(len(request.inputs))):
+            raise ProviderUnavailable(self.name, "embedding indices do not match the inputs")
         return result
 
     async def health_check(self, credential: Credential) -> ProviderHealth:
@@ -137,7 +151,7 @@ class OpenAICompatibleProvider:
                 )
         except (httpx.TimeoutException, TimeoutError) as error:
             raise ProviderTimeout(self.name, f"no response within {self._timeout_seconds} s") from error
-        except httpx.TransportError as error:
+        except (httpx.TransportError, httpx.DecodingError) as error:
             raise ProviderUnavailable(self.name, f"connection failed: {type(error).__name__}") from error
         self._raise_for_status(response, credential)
         try:

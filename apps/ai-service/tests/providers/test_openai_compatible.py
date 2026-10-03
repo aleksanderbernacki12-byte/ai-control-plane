@@ -256,3 +256,41 @@ async def test_health_reports_a_timeout_instead_of_raising() -> None:
 
     health = await provider_with(handler).health_check(CREDENTIAL)
     assert (health.healthy, health.detail) == (False, "ProviderTimeout")
+
+
+@pytest.mark.parametrize(
+    "indices",
+    [[0, 0], [0, 5], [1, 2], ["0", "1"]],
+    ids=["duplicate", "gap", "shifted", "strings"],
+)
+async def test_mismatched_embedding_indices_become_provider_unavailable(indices: list[object]) -> None:
+    body = {"data": [{"index": index, "embedding": [0.1]} for index in indices]}
+    with pytest.raises(ProviderUnavailable):
+        await provider_with(lambda request: httpx.Response(200, json=body)).embed(EMBED_REQUEST, CREDENTIAL)
+
+
+async def test_health_reports_an_undecodable_response_instead_of_raising() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=b"not gzip", headers={"content-encoding": "gzip"})
+
+    health = await provider_with(handler).health_check(CREDENTIAL)
+    assert (health.healthy, health.detail) == (False, "ProviderUnavailable")
+
+
+@pytest.mark.parametrize(
+    "embeddings",
+    [
+        [[float("nan")], [0.1]],
+        [["0.1"], [0.1]],
+        [[True], [0.1]],
+        [[], []],
+        [[0.1, 0.2], [0.1]],
+    ],
+    ids=["nan", "numeric-string", "bool", "empty-vector", "mismatched-lengths"],
+)
+async def test_embedding_values_pgvector_could_not_store_are_rejected(embeddings: list[list[object]]) -> None:
+    body = {"data": [{"index": index, "embedding": vector} for index, vector in enumerate(embeddings)]}
+    # httpx refuses to encode NaN, but a real server can send it, so build the raw JSON here.
+    raw = httpx.Response(200, content=json.dumps(body), headers={"content-type": "application/json"})
+    with pytest.raises(ProviderUnavailable, match="malformed embeddings response"):
+        await provider_with(lambda request: raw).embed(EMBED_REQUEST, CREDENTIAL)
