@@ -1,0 +1,17 @@
+import { z } from 'zod';
+
+const configSchema = z.object({
+  PORT: z.coerce.number().int().positive().default(3000),
+  DATABASE_URL: z.url(),
+  REDIS_URL: z.url(),
+  AI_SERVICE_URL: z.url(),
+  INTERNAL_SERVICE_TOKEN: z.string().min(32),
+});
+
+export type AppConfig = z.infer<typeof configSchema>;
+
+export const APP_CONFIG = Symbol('APP_CONFIG');
+
+export function loadConfig(environment: Record<string, string | undefined>): AppConfig {
+  return configSchema.parse(environment);
+}
