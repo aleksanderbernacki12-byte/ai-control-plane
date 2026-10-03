@@ -1419,7 +1419,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 ## Done when
 
-- `scripts/check.sh` passes: 9 unit and 2 e2e tests in the control plane, 7 tests in the AI plane, with type checks and lint clean.
+- `scripts/check.sh` passes: 15 unit and 3 e2e tests in the control plane, 9 tests in the AI plane, with type checks and lint clean. Counts grew beyond the original tasks through review hardening; see the git log.
 - `docker compose down -v && docker compose up -d --build` brings every service to healthy, and `migrate` exits with code 0.
 - `GET /health` on port 3000 returns 200 with all three dependencies up, and 503 with `redis: down` while Redis is stopped.
 - The AI plane is not reachable from the host.

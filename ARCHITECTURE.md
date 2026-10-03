@@ -52,6 +52,8 @@ config/
   catalog.example.yaml model catalog seed: providers, models, capabilities, prices
 docs/
   adr/                 architecture decision records
+infrastructure/postgres/init/   creates the application roles on first database start
+scripts/   create-env.sh and check.sh
 docker-compose.yml     the whole stack: docker compose up
 ```
 
@@ -255,7 +257,7 @@ RAG lives in the AI plane, split into three parts that do not import each other'
 | Secrets | A `SecretsProvider` interface: `EnvSecretsProvider` for development, then Azure Key Vault, AWS Secrets Manager or HashiCorp Vault |
 | Internal API | Internal Docker network only, plus a service token checked on every call. "Not exposed publicly" alone is not enough |
 | Rate limiting | Per API key and per tenant, in Redis, with the fallback described in section 8 |
-| Validation | Every public request is validated with a schema (class-validator in NestJS, Pydantic in FastAPI). Unknown fields are rejected |
+| Validation | Every public request is validated with a schema (zod schemas in NestJS, Pydantic in FastAPI). Unknown fields are rejected |
 | Audit | An append-only `audit_logs` table for every security-relevant action: key created or revoked, policy changed, credential rotated, request denied by policy |
 | PII | Fail closed (section 6) |
 
