@@ -16,12 +16,10 @@ describe('GET /health (e2e)', () => {
 
   beforeAll(async () => {
     // Real config parsing; the clients connect lazily, and the fake checks never touch them.
-    Object.assign(process.env, {
-      DATABASE_URL: 'postgres://api_app:unused@127.0.0.1:1/control_plane',
-      REDIS_URL: 'redis://127.0.0.1:1',
-      AI_SERVICE_URL: 'http://127.0.0.1:1',
-      INTERNAL_SERVICE_TOKEN: 'x'.repeat(32),
-    });
+    vi.stubEnv('DATABASE_URL', 'postgres://api_app:unused@127.0.0.1:1/control_plane');
+    vi.stubEnv('REDIS_URL', 'redis://127.0.0.1:1');
+    vi.stubEnv('AI_SERVICE_URL', 'http://127.0.0.1:1');
+    vi.stubEnv('INTERNAL_SERVICE_TOKEN', 'x'.repeat(32));
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(HEALTH_CHECKS)
       .useValue(fakeChecks)
@@ -32,6 +30,13 @@ describe('GET /health (e2e)', () => {
 
   afterAll(async () => {
     await app.close();
+    vi.unstubAllEnvs();
+  });
+
+  beforeEach(() => {
+    states.database = true;
+    states.redis = true;
+    states.aiPlane = true;
   });
 
   it('returns 200 when every dependency is up', () => {
