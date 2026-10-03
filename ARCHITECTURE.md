@@ -180,9 +180,12 @@ The rules are combined by fixed, documented rules: deny beats allow, region sets
 **Every tenant-owned table has `tenant_id`.** Isolation is enforced twice:
 
 1. **In code.** Every repository method takes a `TenantContext` and filters on it.
-2. **In the database.** Postgres row-level security (RLS) is enabled on every tenant-owned table, with the policy `tenant_id = current_setting('app.tenant_id')::uuid`. Each request runs in a transaction that starts with `SET LOCAL app.tenant_id = …`. The application roles do not have `BYPASSRLS`, so a forgotten `WHERE` clause returns nothing instead of another tenant's rows.
+2. **In the database.** Postgres row-level security (RLS) is enabled on every tenant-owned table, with the policy `tenant_id = control.current_tenant_id()`, which reads `app.tenant_id` and returns null when it is unset, so no rows match. Each request runs in a transaction that sets `app.tenant_id` with `set_config(…, true)`, which is scoped to that transaction. The application roles do not have `BYPASSRLS`, so a forgotten `WHERE` clause returns nothing instead of another tenant's rows.
 
-**Platform-admin operations that cross tenants** use a separate connection role with `BYPASSRLS`. It is used only by the platform-admin module.
+**There is no role that bypasses RLS** (ADR 0008):
+- Creating a tenant runs inside the new tenant's own context.
+- API-key authentication finds the key row through one narrow `SECURITY DEFINER` function, `control.find_api_key`.
+- If a feature ever needs cross-tenant reads, it gets another narrow function, not a general bypass role.
 
 **Organization and tenant are one concept** (`tenants`). The original model had both Organization and Tenant. Without a concrete need for several tenants per organization, two concepts only add joins and ways to get isolation wrong. Workspaces inside a tenant can be added later as a child table.
 
@@ -252,7 +255,7 @@ RAG lives in the AI plane, split into three parts that do not import each other'
 |---|---|
 | Tenant isolation | Code filters plus Postgres RLS (section 7), tested against real Postgres |
 | RBAC | Roles on memberships and API keys: `owner`, `admin`, `developer`, `viewer`. A NestJS guard checks the required role per route |
-| API keys | Format `acp_live_<key id>_<secret>`. Only `HMAC-SHA256(pepper, secret)` is stored, looked up by key id and compared in constant time. bcrypt is not used, because the keys are long random secrets that must be checked fast on every request. Shown once at creation. Revocation is immediate |
+| API keys | Format `acp_live_<16 hex key id>_<43 base64url secret>`. Only `HMAC-SHA256(pepper, secret)` is stored, looked up by key id through `control.find_api_key` and compared in constant time. bcrypt is not used, because the keys are long random secrets that must be checked fast on every request. Shown once at creation. Revocation is immediate |
 | Provider credentials | Owned by the AI plane. Envelope encryption: AES-256-GCM with a key per credential, wrapped by a key-encryption key from `SecretsProvider`. Stored with a key version so keys can be rotated. Never logged, never returned, never sent between services |
 | Secrets | A `SecretsProvider` interface: `EnvSecretsProvider` for development, then Azure Key Vault, AWS Secrets Manager or HashiCorp Vault |
 | Internal API | Internal Docker network only, plus a service token checked on every call. "Not exposed publicly" alone is not enough |
