@@ -2,12 +2,14 @@
 CREATE EXTENSION IF NOT EXISTS citext;
 
 -- Unqualified names resolve in each plane's own schema; public stays for extension types such as vector.
-ALTER ROLE api_app SET search_path = control, public;
-ALTER ROLE ai_app SET search_path = ai, public;
-
+-- The settings are scoped to this database, not the whole cluster.
 -- The server cancels runaway statements itself; the client-side query_timeout only stops waiting.
-ALTER ROLE api_app SET statement_timeout = '2s';
-ALTER ROLE ai_app SET statement_timeout = '2s';
+DO $$ BEGIN
+  EXECUTE format('ALTER ROLE api_app IN DATABASE %I SET search_path = control, public', current_database());
+  EXECUTE format('ALTER ROLE api_app IN DATABASE %I SET statement_timeout = %L', current_database(), '2s');
+  EXECUTE format('ALTER ROLE ai_app IN DATABASE %I SET search_path = ai, public', current_database());
+  EXECUTE format('ALTER ROLE ai_app IN DATABASE %I SET statement_timeout = %L', current_database(), '2s');
+END $$;
 
 DO $$ BEGIN EXECUTE format('REVOKE TEMPORARY ON DATABASE %I FROM PUBLIC', current_database()); END $$;
 
@@ -51,6 +53,12 @@ CREATE TABLE control.api_keys (
 );
 
 CREATE INDEX api_keys_tenant_id_idx ON control.api_keys (tenant_id);
+CREATE INDEX memberships_user_id_idx ON control.memberships (user_id);
+
+-- The application may only rename or revoke keys; roles, tenants and suspension are not changeable through it.
+REVOKE UPDATE ON control.api_keys FROM api_app;
+GRANT UPDATE (name, revoked_at) ON control.api_keys TO api_app;
+REVOKE UPDATE ON control.tenants FROM api_app;
 
 ALTER TABLE control.tenants ENABLE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation ON control.tenants USING (id = control.current_tenant_id());
@@ -61,16 +69,13 @@ CREATE POLICY tenant_isolation ON control.memberships USING (tenant_id = control
 ALTER TABLE control.api_keys ENABLE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation ON control.api_keys USING (tenant_id = control.current_tenant_id());
 
--- Users are global identities: a tenant sees only its members. Inserting is allowed so a membership can follow;
+-- Users are global identities: a tenant sees only its members. Inserting needs a tenant context so a membership can follow;
 -- the new row is invisible until then, so inserts must not use RETURNING.
 ALTER TABLE control.users ENABLE ROW LEVEL SECURITY;
 CREATE POLICY users_select ON control.users FOR SELECT USING (
   EXISTS (SELECT 1 FROM control.memberships m WHERE m.user_id = users.id AND m.tenant_id = control.current_tenant_id())
 );
-CREATE POLICY users_insert ON control.users FOR INSERT WITH CHECK (true);
-CREATE POLICY users_update ON control.users FOR UPDATE USING (
-  EXISTS (SELECT 1 FROM control.memberships m WHERE m.user_id = users.id AND m.tenant_id = control.current_tenant_id())
-);
+CREATE POLICY users_insert ON control.users FOR INSERT WITH CHECK (control.current_tenant_id() IS NOT NULL);
 
 -- Authentication runs before the tenant is known; this is the only path across tenants (ADR 0008).
 CREATE FUNCTION control.find_api_key(lookup_key_id text)
@@ -94,8 +99,8 @@ DROP FUNCTION control.find_api_key(text);
 DROP TABLE control.api_keys, control.memberships, control.users, control.tenants;
 DROP FUNCTION control.current_tenant_id();
 DO $$ BEGIN EXECUTE format('GRANT TEMPORARY ON DATABASE %I TO PUBLIC', current_database()); END $$;
-ALTER ROLE ai_app RESET statement_timeout;
-ALTER ROLE api_app RESET statement_timeout;
-ALTER ROLE ai_app RESET search_path;
-ALTER ROLE api_app RESET search_path;
+DO $$ BEGIN
+  EXECUTE format('ALTER ROLE api_app IN DATABASE %I RESET ALL', current_database());
+  EXECUTE format('ALTER ROLE ai_app IN DATABASE %I RESET ALL', current_database());
+END $$;
 DROP EXTENSION IF EXISTS citext;
