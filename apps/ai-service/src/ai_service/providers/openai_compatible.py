@@ -108,7 +108,7 @@ class OpenAICompatibleProvider:
                 vectors=vectors, input_tokens=usage.get("prompt_tokens", 0), latency_ms=elapsed_ms(started)
             )
             indices = [item["index"] for item in items]
-        except (KeyError, TypeError, AttributeError, ValueError) as error:
+        except (KeyError, TypeError, AttributeError, ValueError, OverflowError) as error:
             raise ProviderUnavailable(self.name, "malformed embeddings response") from error
         # A count check alone would accept duplicate or shifted indices and pair vectors with the wrong inputs.
         if indices != list(range(len(request.inputs))):

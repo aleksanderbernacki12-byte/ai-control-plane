@@ -294,3 +294,10 @@ async def test_embedding_values_pgvector_could_not_store_are_rejected(embeddings
     raw = httpx.Response(200, content=json.dumps(body), headers={"content-type": "application/json"})
     with pytest.raises(ProviderUnavailable, match="malformed embeddings response"):
         await provider_with(lambda request: raw).embed(EMBED_REQUEST, CREDENTIAL)
+
+
+async def test_an_absurdly_large_embedding_number_becomes_provider_unavailable() -> None:
+    content = '{"data":[{"index":0,"embedding":[' + "9" * 400 + ']}],"usage":{"prompt_tokens":1}}'
+    raw = httpx.Response(200, content=content, headers={"content-type": "application/json"})
+    with pytest.raises(ProviderUnavailable, match="malformed embeddings response"):
+        await provider_with(lambda request: raw).embed(EmbedRequest(model="embed-test", inputs=["only"]), CREDENTIAL)
